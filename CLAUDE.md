@@ -16,11 +16,11 @@ Tyler's offline iPhone web app (PWA) for his morning coffee ritual: brew ratios,
 `python3 build.py <version>` (needs Pillow) writes a self-contained `docs/index.html` with fonts, CSS, JS and content inlined, plus `sw.js`, the manifest and icons.
 Bump the version on every build, e.g. `2026.12.03`. The service worker's cache name comes from it, and that's how phones pick up updates.
 
-## Publish (not done yet)
-1. Create the public GitHub repo `tyfrey-droid/ora`.
-2. Push `main`.
-3. Turn on Pages from the `main` branch, `/docs` folder.
-4. The app will be at https://tyfrey-droid.github.io/ora/. On iPhone: open it in Safari, then Share → Add to Home Screen.
+## Publish
+- Repo: https://github.com/tyfrey-droid/ora (public). Pages serves `main` → `/docs`.
+- Live app: https://tyfrey-droid.github.io/ora/. On iPhone: open it in Safari, then Share → Add to Home Screen.
+- To update: build with a new version, commit, `git push`. Pages rebuilds in about a minute.
+- `gh` is installed at `~/.local/bin/gh` (not on PATH by default), logged in as tyfrey-droid.
 
 ## Notes
 - Tyler is new to coding and mildly dyslexic. Keep explanations short and plain.
