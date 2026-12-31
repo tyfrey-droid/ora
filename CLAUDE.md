@@ -24,6 +24,7 @@ Bump the version on every build, e.g. `2026.12.03`. The service worker's cache n
 
 ## Notes
 - Tyler is new to coding and mildly dyslexic. Keep explanations short and plain.
-- Design direction: clean and minimal. Keep the ritual focused: at most one short reading per page (opening: quotation; brew: prayer; end: Scripture, or a blessing if Scripture is turned off).
+- Design direction: "Cloister". Stone, deep green and copper, with one arch per page (from the app icon) holding what matters most. Keep plenty of empty space and don't crowd the screen with type. At most one short reading per page (opening: quotation; brew: prayer; end: Scripture, or a blessing if Scripture is turned off).
+- Next idea to explore: layered outdoor scenes with the calm mood of Alto's Adventure. Original art only.
 - Scripture is the World English Bible (public domain), with "the LORD" in place of "Yahweh". Only add public-domain quotations and prayers; Tyler can add copyrighted favorites himself in the app's Settings.
 - The quick check is a local server plus a phone-sized browser: `python3 -m http.server -d docs`.

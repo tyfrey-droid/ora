@@ -29,7 +29,7 @@ open(DIST + '/index.html', 'w').write(html)
 open(DIST + '/sw.js', 'w').write(open('src/sw.js').read().replace('/*VERSION*/', VERSION))
 manifest = {"name": "Ora", "short_name": "Ora", "description": "Morning coffee ratios, brew timers, and a daily reading.",
             "start_url": "./", "scope": "./", "display": "standalone", "orientation": "portrait",
-            "background_color": "#1A1F2B", "theme_color": "#1A1F2B",
+            "background_color": "#17221C", "theme_color": "#17221C",
             "icons": [{"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
                       {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}]}
 json.dump(manifest, open(DIST + '/manifest.webmanifest', 'w'), indent=2)

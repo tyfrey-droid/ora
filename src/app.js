@@ -308,7 +308,8 @@ function applyTheme() {
   const dark = S.theme === "dark" || (S.theme === "auto" && mq.matches);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
   const meta = $('meta[name="theme-color"]');
-  if (meta) meta.content = dark ? "#1A1F2B" : "#E4E0D7";
+  const deep = view === "opening" || view === "amen";      // these two pages sit on dark green
+  if (meta) meta.content = dark ? "#17221C" : deep ? "#2F4A3E" : "#DDE3D6";
 }
 mq.addEventListener?.("change", applyTheme);
 
@@ -532,7 +533,7 @@ function brewBlock(id) {
   const coffee = `${num} ${u}`;
   const byLine = id === "mocca" && !v.byCoffee;
   const where = id === "mocca" ? `<p class="alts">Fill to ${esc(v.lineText)}${byLine ? ` (${fmtInt(v.water)} ml)` : ""}</p>` : id === "aero" ? `<p class="alts">${esc(aeroMark(v.water).replace(/^to/, "Fill to"))}</p>` : id === "moka" ? `<p class="alts">To just below the valve</p>` : "";
-  return `<div class="pourto"><p class="rubric">${esc(v.m.name)}</p>
+  return `<div class="arch pourto"><p class="rubric">${esc(v.m.name)}</p>
       <h1 class="big${!byLine && v.water >= 1000 ? " long" : ""}">${byLine ? v.amount : fmtInt(v.water)}<small>${byLine ? "cups" : waterUnit(id) + " water"}</small></h1>${where}
       <p class="with"><b>${esc(coffee)}</b> coffee</p></div>
     ${timerBlock()}`;
@@ -567,9 +568,9 @@ function render() {
     const back = view !== firstRitualView();
     switch (view) {
       case "opening":
-        html = `<div class="screen dawn">${header({ t })}${dateLine(t)}
-          <div class="block first"><p class="reading illum">${esc(t.quote.t)}</p>
-          <p class="cite"><b>${esc(t.quote.a || "")}</b>${t.quote.s ? ", " + esc(t.quote.s) : ""}</p>${keepBtn("quote", t.quote)}</div></div>
+        html = `<div class="screen dawn">${header({ t })}<div class="arch">${dateLine(t)}
+          <div class="block"><p class="reading illum">${esc(t.quote.t)}</p>
+          <p class="cite"><b>${esc(t.quote.a || "")}</b>${t.quote.s ? ", " + esc(t.quote.s) : ""}</p>${keepBtn("quote", t.quote)}</div></div></div>
           ${dock(`<button class="primary" data-action="next">Begin</button>`)}`;
         break;
       case "method":
@@ -592,18 +593,22 @@ function render() {
       case "amen": {
         // End on the day's Scripture. If that's turned off, a blessing closes instead.
         const kind = S.show.verse ? "verse" : S.show.bene ? "bene" : null, x = t[kind];
-        const b = kind ? `<div class="block bene"><p class="reading illum">${esc(x.t)}</p>
+        const b = kind ? `<div class="block"><p class="reading illum">${esc(x.t)}</p>
           <p class="cite"><b>${esc(x.ref)}</b></p>${keepBtn(kind, x)}</div><hr class="rule">` : "";
-        html = `<div class="screen dawn">${header({ t, back })}${b}
-          <div class="versicle${b ? " after" : ""}"><p class="v">Go in peace.</p></div></div>
+        html = `<div class="screen dawn">${header({ t, back })}<div class="arch">${b}
+          <div class="versicle"><p class="v">Go in peace.</p></div></div></div>
           ${dock(`<button class="secondary" data-action="restart">Start over</button><button class="primary" data-action="mode" data-v="quick">Quick mode</button>`)}`;
         break;
       }
     }
   }
+  document.body.dataset.view = view;
+  applyTheme();
   root.innerHTML = html;
   const key = S.mode + ":" + view;
   if (key !== lastKey) { root.querySelector(".screen")?.classList.add("enter"); lastKey = key; }
+  const chip = root.querySelector('.chips [aria-pressed="true"]');   // keep the chosen brewer in view
+  if (chip) chip.parentNode.scrollLeft = chip.offsetLeft - (chip.parentNode.clientWidth - chip.offsetWidth) / 2;
   wireDose();
   if ($("#clock")) { tick(); paintTimerControls(); }
   if (sheet) renderSheet();
