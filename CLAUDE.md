@@ -24,6 +24,6 @@ Bump the version on every build, e.g. `2026.12.03`. The service worker's cache n
 
 ## Notes
 - Tyler is new to coding and mildly dyslexic. Keep explanations short and plain.
-- Design direction: clean and minimal. Detailed design is still to come.
+- Design direction: clean and minimal. Keep the ritual focused: at most one short reading per page (opening: Scripture; brew: prayer; end: blessing or quotation, alternating days).
 - Scripture is the World English Bible (public domain), with "the LORD" in place of "Yahweh". Only add public-domain quotations and prayers; Tyler can add copyrighted favorites himself in the app's Settings.
 - The quick check is a local server plus a phone-sized browser: `python3 -m http.server -d docs`.
