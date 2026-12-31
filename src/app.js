@@ -18,7 +18,7 @@ const DEFAULTS = {
   ratio: { mocca: 18, pour: 16, aero: 15, press: 15 },
   amount: { mocca: 8, pour: 350, aero: 150, press: 500, moka: 3 },
   aeroStyle: "shot",
-  basis: { mocca: "water", pour: "water", aero: "water", press: "water" },   // start from water or from coffee
+  basis: { mocca: "water", pour: "water", aero: "water", press: "water" },   // which number was set last; the other follows
   dose: { mocca: 55, pour: 22, aero: 10, aeroShot: 15, press: 33 },       // shot | cup  (Flow Control cap)
   unit: { mocca: "g", pour: "g", aero: "g", press: "g", moka: "g" },
   tbspG: 5, scoopG: 9.5, moccaCupMl: 125, aeroScoopG: 11.5,
@@ -185,10 +185,10 @@ const METHODS = {
       const mid = Math.round(v.water * 0.6 / 10) * 10;
       const draw = v.water > 500 ? 135 : 105;
       return [
-        { label: "Bloom", note: `Pour ${bloom} g to wet every ground. Swirl gently.`, mark: `${bloom} g`, dur: 45 },
-        { label: "First pour", note: `Pour slowly in small circles up to ${mid} g.`, mark: `to ${mid} g`, dur: 30 },
-        { label: "Second pour", note: `Continue up to ${v.water} g. Keep it gentle.`, mark: `to ${v.water} g`, dur: 30 },
-        { label: "Drawdown", note: "Let it drain through. Give the cone one small swirl to flatten the bed.", dur: draw }
+        { label: "Bloom", note: `Pour ${bloom} g to wet every ground. Swirl gently.`, short: "Bloom", mark: `Bloom ${bloom} g`, dur: 45 },
+        { label: "First pour", note: `Pour slowly in small circles up to ${mid} g.`, short: "1st", mark: `pour to ${mid} g`, dur: 30 },
+        { label: "Second pour", note: `Continue up to ${v.water} g. Keep it gentle.`, short: "2nd", mark: `then to ${v.water} g`, dur: 30 },
+        { label: "Drawdown", note: "Let it drain through. Give the cone one small swirl to flatten the bed.", short: "Drain", dur: draw }
       ];
     }
   },
@@ -279,12 +279,12 @@ function calc(id) {
   const unit = m.units.includes(S.unit[id]) ? S.unit[id] : "g";
   const tb = coffee / S.tbspG, sc = coffee / S.scoopG;
   const show = {
-    g: [fmtInt(coffee), "g"],
+    g: [byCoffee ? fmtG(coffee) : fmtInt(coffee), "g"],
     tbsp: [half(tb), half(tb) === "1" ? "tbsp" : "tbsp"],
     scoop: [half(sc), half(sc) === "1" ? "scoop" : "scoops"],
     ascoop: aeroScoops(coffee)
   };
-  const doseText = byCoffee ? `${fmtG(coffee)} g of coffee` : unit === "g" ? `${fmtInt(coffee)} g of coffee` :
+  const doseText = unit === "g" ? `${show.g[0]} g of coffee` :
     unit === "tbsp" ? `${half(tb)} tablespoons of coffee` :
     unit === "ascoop" ? `${show.ascoop[0]} ${show.ascoop[1]} of coffee (AeroPress scoop)` : `${half(sc)} level scoops of coffee`;
   const alts = m.units.filter(u => u !== unit).map(u => `${show[u][0]} ${show[u][1]}`);
@@ -293,6 +293,8 @@ function calc(id) {
 
 /* ---------------- icons ---------------- */
 const ICON = {
+  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z"/></svg>',
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.4M12 18.8v2.4M21.2 12h-2.4M5.2 12H2.8M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7M18.5 18.5l-1.7-1.7M7.2 7.2 5.5 5.5"/></svg>',
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5 8 12l7 7"/></svg>',
   close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
@@ -375,22 +377,18 @@ function tick() {
   }
   const st = T.stages[idx];
   if (!$("#clock")) return;
-  const started = T.running || T.offset > 0;
-  $("#t-time").textContent = T.done ? "Ready" : started ? mmss(e) : "Start";
-  $("#t-sub").textContent = T.done ? "again?" : started && !T.running ? "paused" : mmss(T.total);
-  $("#t-stage").textContent = T.done ? "Pour and enjoy" : started ? st.label : "";
-  $("#t-note").textContent = T.done ? "The brew is finished." : started ? st.note : "Tap the circle if you’d like a timer.";
-  $("#t-arc").style.strokeDashoffset = 100 - e / T.total * 100;
-  $("#t-dot").style.transform = `rotate(${e / T.total * 360}deg)`;
-  document.querySelectorAll("#clock .lbl").forEach((g, i) => {
-    g.classList.toggle("now", started && i === idx && !T.done);
-    g.classList.toggle("done", i < idx || T.done);
-  });
+  const started = T.running || T.offset > 0, paused = started && !T.running && !T.done;
+  const plan = T.stages.filter(s => s.mark).map(s => s.mark).join(", ");
+  $("#t-time").textContent = T.done ? "Again" : started ? mmss(e) : "Start";
+  $("#t-note").textContent = T.done ? "Ready. Pour and enjoy." : paused ? "Paused." : started ? st.note : plan ? plan + "." : `Optional ${mmss(T.total)} timer.`;
+  $("#clock").style.setProperty("--at", (e / T.total * 100).toFixed(2) + "%");
+  document.querySelectorAll("#clock .lbl").forEach((g, i) => g.classList.toggle("now", started && i === idx && !T.done));
 }
 function paintTimerControls() {
   const b = $("#t-go"); if (!b || !T) return;
   b.setAttribute("aria-label", T.done ? "Run the timer again" : T.running ? "Pause timer" : T.offset ? "Resume timer" : "Start timer");
-  $("#t-reset").hidden = !(T.running || T.offset > 0);
+  $("#t-icon").innerHTML = T.running ? ICON.pause : ICON.play;
+  $("#t-reset").hidden = T.running || T.done || !T.offset;
 }
 
 /* ---------------- views ---------------- */
@@ -398,7 +396,7 @@ let lastKey = "";
 let view = null;        // ritual: opening|method|measure|brew|amen ; quick: quick|qtimer
 let sheet = null;       // null|settings
 const RITUAL = ["opening", "method", "measure", "brew", "amen"];
-function firstRitualView() { return S.show.verse ? "opening" : "method"; }
+function firstRitualView() { return S.show.quote ? "opening" : "method"; }
 
 function header(opts = {}) {
   const t = opts.t || today();
@@ -423,153 +421,119 @@ function keepBtn(kind, item) {
   return `<button class="keep" data-action="keep" data-kind="${kind}" aria-pressed="${on}">${on ? ICON.kept : ICON.keep}<span>${on ? "Kept" : "Keep"}</span></button>`;
 }
 
-/* Weighed coffee: drag the ruler, or tap the number and type. */
-const TICK = 8;         // px per 0.1 g; matches .ruler in the CSS
-const waterWhere = v => v.id === "mocca" ? `Fill to ${v.lineText} on the tank` : v.id === "aero" ? `Fill ${aeroMark(v.water)}` :
-  `${Math.round(flOz(v.water))} fl oz, ${half(usCups(v.water))} cups`;
-const coffeeFact = v => `${fmtG(v.coffee)} g, about ${half(v.tb)} tbsp`;
+/* Two linked numbers: set the water, or tap the coffee and type what's on the scale. */
+const waterLabel = v => v.id === "mocca" ? `${half(v.line)} cups` : v.shot ? `${v.water} g water` : v.m.amount.label(v.water);
+const waterSub = v => v.id === "mocca" ? `Fill to ${v.lineText}` : v.shot ? "Espresso-style single shot" : v.m.amount.sub(v.water);
+const waterFact = v => v.id === "mocca" ? `${fmtInt(v.water)} ml` : v.id === "moka" ? `To just below the valve (about ${v.water} ml)` :
+  v.id === "aero" ? `${v.water} g, ${aeroMark(v.water)}` : "";
+const altText = v => v.alts.length ? "or about " + v.alts.join(", or ") : "";
+const fitInput = inp => { const dots = (inp.value.match(/[.,]/g) || []).length; inp.style.width = Math.max(1, inp.value.length - dots) + dots * .55 + .1 + "ch"; };
 function clampDose(dkey, n) { const [lo, hi] = DOSE[dkey]; return tenth(Math.min(hi, Math.max(lo, n))); }
-function doseControl(v) {
-  const [lo, hi] = DOSE[v.dkey];
-  let nums = "";
-  for (let g = lo; g <= hi; g++) nums += `<span style="left:${(g - lo) * 10 * TICK}px">${g}</span>`;
-  return `<p class="rubric" style="margin:1.5rem 0 0"><label for="dose-in">Coffee on the scale</label></p>
-    <div class="amount" style="margin-top:.25rem">
-      <button class="step" data-action="dose" data-d="-0.1" aria-label="0.1 grams less">−</button>
-      <div class="weigh"><input id="dose-in" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" maxlength="5" value="${v.coffee.toFixed(1)}"><span aria-hidden="true">g</span></div>
-      <button class="step" data-action="dose" data-d="0.1" aria-label="0.1 grams more">+</button></div>
-    <div class="rulerbox" aria-hidden="true"><div class="ruler" id="ruler" tabindex="-1"><div class="pad" style="width:calc(100% + ${(hi - lo) * 10 * TICK}px)">
-      <div class="ticks" style="left:calc(50% - ${(hi - lo) * 5 * TICK}px);width:${(hi - lo) * 10 * TICK + 1}px">${nums}</div></div></div></div>
-    <p class="soft small" style="margin:.4rem 0 0;text-align:center">Drag to set, or tap the number to type.</p>`;
-}
-// Updates the numbers in place, so the ruler keeps gliding under the finger.
-function setDose(n, from) {
-  const { dkey } = calc(S.method), val = clampDose(dkey, n);
-  if (val !== S.dose[dkey]) { S.dose[dkey] = val; T = null; save(); }
-  const v = calc(S.method), inp = $("#dose-in"), ruler = $("#ruler");
-  if (!inp) return;
-  if (from !== "typing") inp.value = val.toFixed(1);
-  if (from !== "ruler") ruler.scrollLeft = Math.round((val - DOSE[dkey][0]) * 10) * TICK;
-  $("#w-num").textContent = fmtInt(v.water);
-  $("#w-where").textContent = waterWhere(v);
-  $("#f-coffee").textContent = coffeeFact(v);
-}
-function wireRuler() {
-  const ruler = $("#ruler"), inp = $("#dose-in"); if (!ruler) return;
-  const { dkey } = calc(S.method), lo = DOSE[dkey][0];
-  ruler.scrollLeft = Math.round((S.dose[dkey] - lo) * 10) * TICK;
-  ruler.addEventListener("scroll", () => {
-    const n = clampDose(dkey, lo + Math.round(ruler.scrollLeft / TICK) / 10);
-    if (n !== S.dose[dkey] && document.activeElement !== inp) setDose(n, "ruler");
-  }, { passive: true });
-  ruler.addEventListener("pointerdown", () => inp.blur());
-  const typed = () => parseFloat(inp.value.replace(",", "."));
-  inp.addEventListener("focus", () => setTimeout(() => inp.select(), 0));
+function wireDose() {
+  const inp = $("#dose-in"); if (!inp) return;
+  const id = S.method, { dkey } = calc(id), [lo, hi] = DOSE[dkey];
+  const stale = () => S.method !== id || calc(id).dkey !== dkey;   // a replaced field must not touch the new brewer
+  let dirty = false;
+  // Update in place: a full render would close the keypad.
+  const set = n => {
+    S.basis[id] = "coffee"; S.dose[dkey] = clampDose(dkey, n); T = null; save();
+    const v = calc(id);
+    $("#w-label").textContent = waterLabel(v); $("#w-sub").textContent = waterSub(v);
+    $("#d-alts").textContent = altText(v);
+    if ($("#w-recipe")) $("#w-recipe").hidden = false;
+    if ($("#f-water")) $("#f-water").textContent = waterFact(v);
+    if ($("#f-noscale")) $("#f-noscale").textContent = noScaleText(v);
+  };
+  fitInput(inp);
+  inp.addEventListener("focus", () => { dirty = false; setTimeout(() => inp.select(), 0); });
   inp.addEventListener("keydown", e => { if (e.key === "Enter") inp.blur(); });
-  inp.addEventListener("input", () => { const n = typed(); if (n >= lo && n <= DOSE[dkey][1]) setDose(n, "typing"); });
+  inp.addEventListener("input", () => {
+    if (stale()) return;
+    dirty = true; fitInput(inp);
+    const n = parseFloat(inp.value.replace(",", "."));
+    if (n >= lo && n <= hi) set(n);
+  });
   inp.addEventListener("blur", () => {
-    const n = typed(), [a, b] = DOSE[dkey];
-    if (n < a || n > b) toast(`Between ${a} and ${b} g for this brewer.`);
-    setDose(isNaN(n) ? S.dose[dkey] : n);
+    if (!dirty || stale()) return;
+    dirty = false;
+    const n = parseFloat(inp.value.replace(",", "."));
+    if (n < lo || n > hi) toast(`Between ${lo} and ${hi} g for this brewer.`);
+    if (!isNaN(n)) set(n);
+    inp.value = calc(id).show.g[0]; fitInput(inp);
   });
 }
+const noScaleText = v => `${v.show.ascoop[0]} ${v.show.ascoop[1]}. Water ${aeroMark(v.water)}.`;
 
 function measureBlock(id) {
   const v = calc(id), m = v.m, a = m.amount;
-  const aeroShot = v.shot;
   const segBtn = (act, val, on, label) => `<button data-action="${act}" data-v="${val}" aria-pressed="${on}">${label}</button>`;
-  const styleSeg = id === "aero" ? `<div class="seg" role="group" aria-label="AeroPress style">${segBtn("aerostyle", "shot", aeroShot, "Shot")}${segBtn("aerostyle", "cup", !aeroShot, "Cup")}</div>` : "";
-  const basisSeg = !m.fixed ? `<div class="seg" role="group" aria-label="Start from">${segBtn("basis", "water", !v.byCoffee, id === "mocca" ? "Cups" : aeroShot ? "Recipe" : "Water")}${segBtn("basis", "coffee", v.byCoffee, "My coffee")}</div>` : "";
-  const toggles = styleSeg || basisSeg ? `<div class="toggles">${styleSeg}${basisSeg}</div>` : "";
+  const styleSeg = id === "aero" ? `<div class="toggles"><div class="seg" role="group" aria-label="AeroPress style">${segBtn("aerostyle", "shot", v.shot, "Shot")}${segBtn("aerostyle", "cup", !v.shot, "Cup")}</div></div>` : "";
   let amountCtl;
-  if (v.byCoffee) {
-    amountCtl = doseControl(v);
-  } else if (aeroShot) {
-    amountCtl = `<div class="amount"><div class="val" style="text-align:left"><strong>Single shot</strong><span>Espresso-style, using AeroPress’s own Flow Control cap recipe.</span></div></div>`;
-  } else if (a.choices) {
+  if (a.choices) {
     amountCtl = `<p class="rubric" style="margin:1.5rem 0 0">Pot size</p><div class="chips" role="group" aria-label="Pot size" style="margin-top:.5rem">${a.choices.map(c => `<button data-action="setamt" data-v="${c}" aria-pressed="${S.amount[id] === c}">${a.label(c)}</button>`).join("")}</div>
       <p class="soft small" style="margin:.6rem 0 0">Not sure? A 3-cup stands about 6 in tall, a 6-cup about 8½ in.</p>`;
   } else {
-    amountCtl = `<div class="amount">
-        <button class="step" data-action="amt" data-d="-1" aria-label="Less">−</button>
-        <div class="val" aria-live="polite"><strong>${esc(a.label(v.amount))}</strong><span>${esc(a.sub(v.amount))}</span></div>
-        <button class="step" data-action="amt" data-d="1" aria-label="More">+</button>
+    const val = `<div class="val" aria-live="polite"><strong id="w-label">${esc(waterLabel(v))}</strong><span id="w-sub">${esc(waterSub(v))}</span></div>`;
+    amountCtl = v.shot ? `<div class="amount">${val}</div><div class="presets" id="w-recipe"${v.byCoffee ? "" : " hidden"}><button data-action="recipe">Back to the 15 g recipe</button></div>`
+      : `<div class="amount">
+        <button class="step" data-action="amt" data-d="-1" aria-label="Less water">−</button>
+        ${val}
+        <button class="step" data-action="amt" data-d="1" aria-label="More water">+</button>
       </div>
       <div class="presets">${a.presets.map(([n, l]) => `<button data-action="setamt" data-v="${n}">${esc(l)}</button>`).join("")}</div>`;
   }
-  let output;
-  if (v.byCoffee) {
-    output = `<div class="dose">
-      <p class="rubric">Water</p>
-      <p class="big" aria-live="polite"><span id="w-num">${fmtInt(v.water)}</span><small>${waterUnit(id)}</small></p>
-      <p class="alts" id="w-where">${esc(waterWhere(v))}</p></div>`;
-  } else {
-    const [num, u] = v.show[v.unit];
-    const unitSeg = `<div class="seg" role="group" aria-label="Measure coffee by">${m.units.map(u2 =>
-      segBtn("unit", u2, v.unit === u2, u2 === "g" ? "Grams" : u2 === "tbsp" ? "Tbsp" : "Scoops")).join("")}</div>`;
-    output = `<div class="dose">
-      <p class="rubric">Coffee</p>
-      <p class="big" aria-live="polite">${esc(num)}<small>${esc(u)}</small></p>
-      <p class="alts">${v.alts.length ? "or about " + esc(v.alts.join(", or ")) : ""}</p>
-      ${unitSeg}</div>`;
-  }
-  const noScale = id === "aero" && !v.byCoffee ? `<dt>No scale</dt><dd>${esc(`${v.show.ascoop[0]} ${v.show.ascoop[1]}. Water ${aeroMark(v.water)}.`)}</dd>` : "";
-  const firstRow = v.byCoffee
-    ? `<dt>Coffee</dt><dd id="f-coffee">${coffeeFact(v)}</dd>`
-    : `<dt>Water</dt><dd>${esc(id === "mocca" ? `${v.amount} cups on the tank (${fmtInt(v.water)} ml)`
-      : id === "moka" ? `To just below the valve (about ${v.water} ml)`
-      : id === "aero" ? `${v.water} g, ${aeroMark(v.water)}`
-      : `${fmtInt(v.water)} ${waterUnit(id)}`)}</dd>`;
+  const [num, u] = v.show[v.unit];
+  const unitSeg = `<div class="seg" role="group" aria-label="Measure coffee by">${m.units.map(u2 =>
+    segBtn("unit", u2, v.unit === u2, u2 === "g" ? "Grams" : u2 === "tbsp" ? "Tbsp" : "Scoops")).join("")}</div>`;
+  // Grams can be typed. In spoons or scoops, tapping the number switches to grams first. The Bialetti's basket is fixed.
+  const big = m.fixed ? `<p class="big">${esc(num)}<small>${esc(u)}</small></p>`
+    : v.unit === "g" ? `<label class="big tap"><input id="dose-in" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" maxlength="5" aria-label="Coffee in grams" value="${esc(num)}"><small>g</small></label>`
+    : `<button class="big tap" data-action="typegrams" aria-label="${esc(num)} ${esc(u)} of coffee. Type grams instead"><span>${esc(num)}</span><small>${esc(u)}</small></button>`;
+  const facts = waterFact(v);
   const ratioRow = m.fixed ? `<dt>Coffee</dt><dd>Fill the basket level, about ${v.coffee} g</dd>` :
-    aeroShot ? `<dt>Ratio</dt><dd>About 1 : 3, set by the recipe</dd>` :
+    v.shot ? `<dt>Ratio</dt><dd>About 1 : 3, set by the recipe</dd>` :
     `<dt>Ratio</dt><dd><span class="ratio"><button data-action="ratio" data-d="-0.5" aria-label="Stronger">−</button><span>1 : ${S.ratio[id]}</span><button data-action="ratio" data-d="0.5" aria-label="Weaker">+</button></span></dd>`;
-  return `${toggles}${amountCtl}${output}
+  return `${styleSeg}${amountCtl}
+    <div class="dose">
+      <p class="rubric">Coffee${m.fixed ? "" : `<span class="soft"> (tap to type your weight)</span>`}</p>
+      ${big}
+      <p class="alts" id="d-alts">${esc(altText(v))}</p>
+      ${unitSeg}</div>
     <dl class="facts">
-      ${firstRow}
+      ${facts ? `<dt>Water</dt><dd id="f-water">${esc(facts)}</dd>` : ""}
       ${ratioRow}
-      ${noScale}
+      ${id === "aero" ? `<dt>No scale</dt><dd id="f-noscale">${esc(noScaleText(v))}</dd>` : ""}
       <dt>Grind</dt><dd>${esc(m.grind)}</dd>
       ${m.temp ? `<dt>Heat</dt><dd>${esc(temp(m.temp))}</dd>` : ""}
     </dl>`;
 }
 
-// A small ring that fills clockwise, with a mark where each step begins.
+// A slim line with a marker that travels across it, and a tick where each step begins.
 function timerBlock() {
   if (!T || T.id !== S.method) newTimer(S.method);
-  const cx = 170, cy = 95, R = 56;
-  const pt = (sec, rad) => { const a = sec / T.total * 2 * Math.PI; return [cx + rad * Math.sin(a), cy - rad * Math.cos(a)]; };
-  const xy = p => p.map(n => n.toFixed(1));
-  const ticks = T.stages.map(s => { const [x1, y1] = xy(pt(s.at, R - 6)), [x2, y2] = xy(pt(s.at, R + 6)); return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`; }).join("");
-  const labels = T.stages.map(s => {
-    const [x, y] = pt(s.at + s.dur / 2, R + 15), side = (x - cx) / R;
-    const anchor = y > cy && Math.abs(side) < .3 ? "middle" : side > 0 ? "start" : "end";
-    return `<text class="lbl" x="${x.toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="${anchor}">${esc(s.label)}${s.mark ? `<tspan x="${x.toFixed(1)}" dy="16">${esc(s.mark)}</tspan>` : ""}</text>`;
+  const LINE = 327;       // line width on a phone, to judge which labels fit
+  const pct = n => (n / T.total * 100).toFixed(2) + "%";
+  const marks = T.stages.map(s => {
+    const name = s.short || s.label, fits = name.length * 7 + 8 <= s.dur / T.total * LINE;
+    return `<span class="lbl" style="left:${pct(s.at)}">${fits ? esc(name) : ""}</span>`;
   }).join("");
   return `<div class="clock" id="clock">
-      <div class="ring">
-        <svg viewBox="0 0 340 190" aria-hidden="true">
-          <circle class="base" cx="${cx}" cy="${cy}" r="${R}"/>
-          <circle class="arc" id="t-arc" cx="${cx}" cy="${cy}" r="${R}" pathLength="100" transform="rotate(-90 ${cx} ${cy})"/>
-          <g class="marks">${ticks}</g>
-          <circle class="dot" id="t-dot" cx="${cx}" cy="${cy - R}" r="5"/>
-          ${labels}
-        </svg>
-        <button id="t-go" data-action="timer"><span id="t-time"></span><small id="t-sub"></small></button>
+      <div class="line" aria-hidden="true"><i class="fill"></i>${marks}<b class="dot"></b></div>
+      <div class="ctl">
+        <button id="t-go" data-action="timer"><span id="t-icon"></span><span id="t-time"></span></button>
+        <p id="t-note"></p>
+        <button class="textbtn" id="t-reset" data-action="reset" hidden>Restart</button>
       </div>
-      <p class="stage" id="t-stage"></p>
-      <p class="note" id="t-note"></p>
-      <button class="textbtn" id="t-reset" data-action="reset" hidden>Restart timer</button>
     </div>`;
 }
 // Water first, coffee second, timer if you want it.
 function brewBlock(id) {
   const v = calc(id), [num, u] = v.show[v.unit];
-  const coffee = v.byCoffee ? `${fmtG(v.coffee)} g` : `${num} ${u}`;
+  const coffee = `${num} ${u}`;
   const byLine = id === "mocca" && !v.byCoffee;
   const where = id === "mocca" ? `<p class="alts">Fill to ${esc(v.lineText)}${byLine ? ` (${fmtInt(v.water)} ml)` : ""}</p>` : id === "aero" ? `<p class="alts">${esc(aeroMark(v.water).replace(/^to/, "Fill to"))}</p>` : id === "moka" ? `<p class="alts">To just below the valve</p>` : "";
-  return `<p class="date">${esc(v.m.name)}</p>
-    <div class="pourto"><p class="rubric">Water</p>
-      <h1 class="big">${byLine ? v.amount : fmtInt(v.water)}<small>${byLine ? "cups" : waterUnit(id)}</small></h1>${where}
+  return `<div class="pourto"><p class="rubric">${esc(v.m.name)}</p>
+      <h1 class="big${!byLine && v.water >= 1000 ? " long" : ""}">${byLine ? v.amount : fmtInt(v.water)}<small>${byLine ? "cups" : waterUnit(id) + " water"}</small></h1>${where}
       <p class="with"><b>${esc(coffee)}</b> coffee</p></div>
     ${timerBlock()}`;
 }
@@ -604,13 +568,13 @@ function render() {
     switch (view) {
       case "opening":
         html = `<div class="screen dawn">${header({ t })}${dateLine(t)}
-          <div class="block first"><p class="reading illum">${esc(t.verse.t)}</p>
-          <p class="cite"><b>${esc(t.verse.ref)}</b></p>${keepBtn("verse", t.verse)}</div></div>
+          <div class="block first"><p class="reading illum">${esc(t.quote.t)}</p>
+          <p class="cite"><b>${esc(t.quote.a || "")}</b>${t.quote.s ? ", " + esc(t.quote.s) : ""}</p>${keepBtn("quote", t.quote)}</div></div>
           ${dock(`<button class="primary" data-action="next">Begin</button>`)}`;
         break;
       case "method":
-        html = `<div class="screen">${header({ t, back })}${S.show.verse ? "" : dateLine(t)}
-          <h1 style="margin-top:${S.show.verse ? 0 : 1.5}rem">How are you brewing?</h1>
+        html = `<div class="screen">${header({ t, back })}${S.show.quote ? "" : dateLine(t)}
+          <h1 style="margin-top:${S.show.quote ? 0 : 1.5}rem">How are you brewing?</h1>
           <ul class="methods">${ORDER.map(id => `<li><button data-action="pick" data-v="${id}" aria-current="${S.method === id}">
             <span class="name">${METHODS[id].name}</span><span class="hint">${esc(id === "aero" ? (S.aeroStyle === "shot" ? "Shot" : "Cup, 1 : " + S.ratio.aero) : S.ratio[id] && id !== "mocca" ? "1 : " + S.ratio[id] : METHODS[id].hint)}</span></button></li>`).join("")}</ul>
           </div>`;
@@ -626,10 +590,10 @@ function render() {
         break;
       }
       case "amen": {
-        // One short reading to end on: a blessing one day, a quotation the next.
-        const kinds = ["bene", "quote"].filter(k => S.show[k]), kind = kinds[dayOfYear(t.date) % kinds.length], x = t[kind];
-        const b = kind ? `<div class="block bene"><p class="reading${kind === "bene" ? " illum" : ""}">${esc(x.t)}</p>
-          <p class="cite"><b>${esc(x.ref || x.a || "")}</b>${x.s ? ", " + esc(x.s) : ""}</p>${keepBtn(kind, x)}</div><hr class="rule">` : "";
+        // End on the day's Scripture. If that's turned off, a blessing closes instead.
+        const kind = S.show.verse ? "verse" : S.show.bene ? "bene" : null, x = t[kind];
+        const b = kind ? `<div class="block bene"><p class="reading illum">${esc(x.t)}</p>
+          <p class="cite"><b>${esc(x.ref)}</b></p>${keepBtn(kind, x)}</div><hr class="rule">` : "";
         html = `<div class="screen dawn">${header({ t, back })}${b}
           <div class="versicle${b ? " after" : ""}"><p class="v">Go in peace.</p></div></div>
           ${dock(`<button class="secondary" data-action="restart">Start over</button><button class="primary" data-action="mode" data-v="quick">Quick mode</button>`)}`;
@@ -640,7 +604,7 @@ function render() {
   root.innerHTML = html;
   const key = S.mode + ":" + view;
   if (key !== lastKey) { root.querySelector(".screen")?.classList.add("enter"); lastKey = key; }
-  wireRuler();
+  wireDose();
   if ($("#clock")) { tick(); paintTimerControls(); }
   if (sheet) renderSheet();
 }
@@ -662,10 +626,10 @@ function renderSheet() {
     <div class="bar"><h2>Settings</h2><button class="iconbtn" data-action="closesheet" aria-label="Close">${ICON.close}</button></div>
 
     <div class="group"><h3>Ritual readings</h3>
-      ${sw("show.verse", "Scripture", "On the opening page")}
-      ${sw("show.quote", "Quotation", "To close, every other day")}
+      ${sw("show.quote", "Quotation", "On the opening page")}
       ${sw("show.prayer", "Prayer", "On the brew page")}
-      ${sw("show.bene", "Blessing", "Scripture to close, every other day")}
+      ${sw("show.verse", "Scripture", "To close")}
+      ${sw("show.bene", "Blessing", "Closes instead when Scripture is off")}
     </div>
 
     <div class="group"><h3>Appearance and sound</h3>
@@ -730,7 +694,7 @@ function nextView() {
 function prevView() {
   if (S.mode === "quick") { go("quick"); return; }
   const i = RITUAL.indexOf(view); let p = RITUAL[Math.max(0, i - 1)];
-  if (p === "opening" && !S.show.verse) p = "method";
+  if (p === "opening" && !S.show.quote) p = "method";
   go(p);
 }
 
@@ -746,22 +710,16 @@ document.addEventListener("click", e => {
     case "pick": S.method = v; save(); go("measure"); break;
     case "method": S.method = v; save(); T = null; render(); break;
     case "amt": {
-      const m = METHODS[S.method].amount; const n = S.amount[S.method] + Number(b.dataset.d) * m.step;
-      S.amount[S.method] = Math.min(m.max, Math.max(m.min, n)); save(); T = null; render(); break;
+      const id = S.method, a = METHODS[id].amount, c = calc(id), up = Number(b.dataset.d) > 0;
+      const now = (id === "mocca" ? Math.round(c.line * 2) / 2 : c.water) / a.step;      // may sit between steps after typing a weight
+      const n = (up ? Math.floor(now + 1e-6) + 1 : Math.ceil(now - 1e-6) - 1) * a.step;
+      S.amount[id] = Math.min(a.max, Math.max(a.min, n)); S.basis[id] = "water"; save(); T = null; render(); break;
     }
-    case "setamt": S.amount[S.method] = Number(v); save(); T = null; render(); break;
+    case "setamt": S.amount[S.method] = Number(v); S.basis[S.method] = "water"; save(); T = null; render(); break;
+    case "recipe": S.basis.aero = "water"; save(); T = null; render(); break;
+    case "typegrams": S.unit[S.method] = "g"; save(); render(); $("#dose-in").focus(); break;
     case "unit": S.unit[S.method] = v; save(); render(); break;
-    case "aerostyle": S.aeroStyle = v; save(); T = null; render(); break;
-    case "basis": {
-      const c = calc(S.method), id = S.method, m = METHODS[id];
-      if (v === "coffee") S.dose[c.dkey] = clampDose(c.dkey, c.coffee);
-      else if (!c.shot) {
-        const a = m.amount, raw = id === "mocca" ? c.water / S.moccaCupMl : c.water;
-        S.amount[id] = Math.min(a.max, Math.max(a.min, Math.round(raw / a.step) * a.step));
-      }
-      S.basis[id] = v; save(); T = null; render(); break;
-    }
-    case "dose": setDose(S.dose[calc(S.method).dkey] + Number(b.dataset.d)); break;
+    case "aerostyle": S.aeroStyle = v; S.basis.aero = "water"; save(); T = null; render(); break;
     case "ratio": S.ratio[S.method] = Math.min(25, Math.max(8, S.ratio[S.method] + Number(b.dataset.d))); save(); T = null; render(); break;
     case "qtimer": newTimer(S.method); go("qtimer"); break;
     case "timer": startPause(); break;
@@ -801,6 +759,9 @@ document.addEventListener("change", e => {
     else el.value = getPath(el.dataset.num);
   }
 });
+
+// Safari ignores the viewport's no-zoom setting, so stop pinches here too.
+document.addEventListener("gesturestart", e => e.preventDefault());
 
 /* ---------------- boot ---------------- */
 applyTheme();
