@@ -1,6 +1,6 @@
 // Ora service worker: keeps the whole app on the phone so it runs offline,
 // and quietly picks up new versions when there is a connection.
-const CACHE = "ora-2026.12.30.3";
+const CACHE = "ora-2027.01.02";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icons/apple-touch-icon.png", "./icons/icon-192.png", "./icons/icon-512.png"];
 
 self.addEventListener("install", e => {

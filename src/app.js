@@ -308,8 +308,9 @@ function applyTheme() {
   const dark = S.theme === "dark" || (S.theme === "auto" && mq.matches);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
   const meta = $('meta[name="theme-color"]');
-  const deep = view === "opening" || view === "amen";      // these two pages sit on dark green
-  if (meta) meta.content = dark ? "#17221C" : deep ? "#2F4A3E" : "#DDE3D6";
+  // The color at the top of each sky. It matches art/scenes.py.
+  const sky = { opening: ["#14233A", "#14233A"], method: ["#AEC0CD", "#2F3F5C"], measure: ["#C6D5D9", "#354662"], brew: ["#B5D5DE", "#314664"], amen: ["#A5D2DF", "#2D4564"] };
+  if (meta && view) meta.content = sky[sceneFor(view)][dark ? 1 : 0];
 }
 mq.addEventListener?.("change", applyTheme);
 
@@ -382,8 +383,7 @@ function tick() {
   const plan = T.stages.filter(s => s.mark).map(s => s.mark).join(", ");
   $("#t-time").textContent = T.done ? "Again" : started ? mmss(e) : "Start";
   $("#t-note").textContent = T.done ? "Ready. Pour and enjoy." : paused ? "Paused." : started ? st.note : plan ? plan + "." : `Optional ${mmss(T.total)} timer.`;
-  $("#clock").style.setProperty("--at", (e / T.total * 100).toFixed(2) + "%");
-  document.querySelectorAll("#clock .lbl").forEach((g, i) => g.classList.toggle("now", started && i === idx && !T.done));
+  placeSun(e / T.total);
 }
 function paintTimerControls() {
   const b = $("#t-go"); if (!b || !T) return;
@@ -424,8 +424,8 @@ function keepBtn(kind, item) {
 
 /* Two linked numbers: set the water, or tap the coffee and type what's on the scale. */
 const waterLabel = v => v.id === "mocca" ? `${half(v.line)} cups` : v.shot ? `${v.water} g water` : v.m.amount.label(v.water);
-const waterSub = v => v.id === "mocca" ? `Fill to ${v.lineText}` : v.shot ? "Espresso-style single shot" : v.m.amount.sub(v.water);
-const waterFact = v => v.id === "mocca" ? `${fmtInt(v.water)} ml` : v.id === "moka" ? `To just below the valve (about ${v.water} ml)` :
+const waterSub = v => v.id === "mocca" ? `Fill to ${v.lineText} (${fmtInt(v.water)} ml)` : v.shot ? "Espresso-style single shot" : v.m.amount.sub(v.water);
+const waterFact = v => v.id === "moka" ? `To just below the valve (about ${v.water} ml)` :
   v.id === "aero" ? `${v.water} g, ${aeroMark(v.water)}` : "";
 const altText = v => v.alts.length ? "or about " + v.alts.join(", or ") : "";
 const fitInput = inp => { const dots = (inp.value.match(/[.,]/g) || []).length; inp.style.width = Math.max(1, inp.value.length - dots) + dots * .55 + .1 + "ch"; };
@@ -491,9 +491,10 @@ function measureBlock(id) {
     : v.unit === "g" ? `<label class="big tap"><input id="dose-in" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" maxlength="5" aria-label="Coffee in grams" value="${esc(num)}"><small>g</small></label>`
     : `<button class="big tap" data-action="typegrams" aria-label="${esc(num)} ${esc(u)} of coffee. Type grams instead"><span>${esc(num)}</span><small>${esc(u)}</small></button>`;
   const facts = waterFact(v);
-  const ratioRow = m.fixed ? `<dt>Coffee</dt><dd>Fill the basket level, about ${v.coffee} g</dd>` :
-    v.shot ? `<dt>Ratio</dt><dd>About 1 : 3, set by the recipe</dd>` :
-    `<dt>Ratio</dt><dd><span class="ratio"><button data-action="ratio" data-d="-0.5" aria-label="Stronger">−</button><span>1 : ${S.ratio[id]}</span><button data-action="ratio" data-d="0.5" aria-label="Weaker">+</button></span></dd>`;
+  const fact = (label, val, wide, attr = "") => `<div${wide ? ' class="wide"' : ""}><dt>${label}</dt><dd${attr}>${val}</dd></div>`;
+  const ratioRow = m.fixed ? fact("Coffee", `Fill the basket level, about ${v.coffee} g`, true) :
+    v.shot ? fact("Ratio", "About 1 : 3") :
+    fact("Ratio", `<span class="ratio"><button data-action="ratio" data-d="-0.5" aria-label="Stronger">−</button><span>1 : ${S.ratio[id]}</span><button data-action="ratio" data-d="0.5" aria-label="Weaker">+</button></span>`);
   return `${styleSeg}${amountCtl}
     <div class="dose">
       <p class="rubric">Coffee${m.fixed ? "" : `<span class="soft"> (tap to type your weight)</span>`}</p>
@@ -501,28 +502,34 @@ function measureBlock(id) {
       <p class="alts" id="d-alts">${esc(altText(v))}</p>
       ${unitSeg}</div>
     <dl class="facts">
-      ${facts ? `<dt>Water</dt><dd id="f-water">${esc(facts)}</dd>` : ""}
       ${ratioRow}
-      ${id === "aero" ? `<dt>No scale</dt><dd id="f-noscale">${esc(noScaleText(v))}</dd>` : ""}
-      <dt>Grind</dt><dd>${esc(m.grind)}</dd>
-      ${m.temp ? `<dt>Heat</dt><dd>${esc(temp(m.temp))}</dd>` : ""}
+      ${fact("Grind", esc(m.grind))}
+      ${facts ? fact("Water", esc(facts), true, ' id="f-water"') : ""}
+      ${m.temp ? fact("Heat", esc(temp(m.temp))) : ""}
+      ${id === "aero" ? fact("No scale", esc(noScaleText(v)), true, ' id="f-noscale"') : ""}
     </dl>`;
 }
 
-// A slim line with a marker that travels across it, and a tick where each step begins.
+// The sun is the timer. It climbs the left side, crosses over and sets on the right.
+function sunAt(p) {
+  const leg = 92, r = 152, arc = Math.PI * r, d = p * (2 * leg + arc);
+  if (d < leg) return [43, 378 - d];
+  if (d < leg + arc) { const a = Math.PI - (d - leg) / r; return [195 + r * Math.cos(a), 286 - r * Math.sin(a)]; }
+  return [347, 286 + d - leg - arc];
+}
+function placeSun(p) {
+  const [x, y] = sunAt(p).map(n => n.toFixed(1));
+  $("#sun").setAttribute("transform", `translate(${x} ${y})`);
+  $("#glint").setAttribute("transform", `translate(${x} 0)`);      // its light on the water
+}
 function timerBlock() {
   if (!T || T.id !== S.method) newTimer(S.method);
-  const LINE = 327;       // line width on a phone, to judge which labels fit
-  const pct = n => (n / T.total * 100).toFixed(2) + "%";
-  const marks = T.stages.map(s => {
-    const name = s.short || s.label, fits = name.length * 7 + 8 <= s.dur / T.total * LINE;
-    return `<span class="lbl" style="left:${pct(s.at)}">${fits ? esc(name) : ""}</span>`;
-  }).join("");
+  // A dot on the sun's path where each step begins.
+  $("#sun-steps").innerHTML = T.stages.filter(s => s.at > 0).map(s => { const [x, y] = sunAt(s.at / T.total); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3"/>`; }).join("");
   return `<div class="clock" id="clock">
-      <div class="line" aria-hidden="true"><i class="fill"></i>${marks}<b class="dot"></b></div>
       <div class="ctl">
-        <button id="t-go" data-action="timer"><span id="t-icon"></span><span id="t-time"></span></button>
-        <p id="t-note"></p>
+        <button id="t-go" class="t-go" data-action="timer"><span id="t-icon" class="t-icon"></span><span id="t-time"></span></button>
+        <p id="t-note" class="t-note"></p>
         <button class="textbtn" id="t-reset" data-action="reset" hidden>Restart</button>
       </div>
     </div>`;
@@ -533,16 +540,67 @@ function brewBlock(id) {
   const coffee = `${num} ${u}`;
   const byLine = id === "mocca" && !v.byCoffee;
   const where = id === "mocca" ? `<p class="alts">Fill to ${esc(v.lineText)}${byLine ? ` (${fmtInt(v.water)} ml)` : ""}</p>` : id === "aero" ? `<p class="alts">${esc(aeroMark(v.water).replace(/^to/, "Fill to"))}</p>` : id === "moka" ? `<p class="alts">To just below the valve</p>` : "";
-  return `<div class="arch pourto"><p class="rubric">${esc(v.m.name)}</p>
+  return `<div class="pourto"><p class="rubric">${esc(v.m.name)}</p>
       <h1 class="big${!byLine && v.water >= 1000 ? " long" : ""}">${byLine ? v.amount : fmtInt(v.water)}<small>${byLine ? "cups" : waterUnit(id) + " water"}</small></h1>${where}
-      <p class="with"><b>${esc(coffee)}</b> coffee</p></div>
-    ${timerBlock()}`;
+      <p class="with"><b>${esc(coffee)}</b> coffee</p></div>`;
 }
 
+const readingClass = t => "reading" + (t.length > 190 ? " long" : "");      // smaller type so more of it fits in the sky
 const howto = id => { const v = calc(id); return `<details class="howto"><summary>How to brew</summary>
   <ol class="steps">${v.m.prep(v).map(s => `<li>${esc(s)}</li>`).join("")}</ol></details>`; };
 const prayerBlock = t => `<div class="block"><p class="reading illum">${esc(t.prayer.t)}</p>
   <p class="cite">${esc(t.prayer.s || t.prayer.a || "")}</p>${keepBtn("prayer", t.prayer)}</div>`;
+
+/* ---------------- scenes ---------------- */
+// The land behind the words. Going forward walks you into the next scene, going back does the reverse.
+const SCENES = [...document.querySelectorAll(".scene")];
+const sceneFor = v => v === "quick" ? "measure" : v === "qtimer" ? "brew" : v;
+let sceneAt = -1, movedId = null;
+const horizon = el => {      // where a scene's far shore or tree line sits on the screen
+  const box = $("#scenes"), land = el.querySelector(".land");
+  return el.offsetTop + land.offsetTop + Number(el.dataset.horizon) * box.clientWidth / 390;
+};
+function leaveScene() {      // call before the page's words are replaced
+  const old = SCENES[sceneAt], screen = $("#app .screen");
+  if (!old) return;
+  // Hold the old scene exactly where it was on screen, since the next page may be shorter and starts at the top.
+  const y = window.scrollY;
+  old.style.height = old.offsetHeight + "px"; old.style.bottom = "auto"; old.style.top = -y + "px";
+  document.querySelector(".ghost")?.remove();
+  if (screen) {
+    // Let the old words fade out in place, in the colors they had.
+    const g = document.createElement("div"), was = getComputedStyle(document.body);
+    g.className = "app ghost"; g.setAttribute("aria-hidden", "true"); g.inert = true;
+    g.style.cssText = `top:${-y}px;height:${$("#app").offsetHeight}px`;
+    for (const k of ["--ink", "--ink-soft", "--rubric", "--rule", "--land"]) g.style.setProperty(k, was.getPropertyValue(k));
+    screen.classList.remove("enter"); g.append(screen); g.querySelectorAll("[id]").forEach(x => x.removeAttribute("id"));
+    g.querySelector(".bar").style.visibility = "hidden";
+    $("#scenes").append(g); setTimeout(() => g.remove(), 400);
+  }
+}
+function enterScene(n) {
+  const first = sceneAt < 0, old = SCENES[sceneAt], el = SCENES[n], box = $("#scenes");
+  box.classList.add("still-start");
+  el.style.height = el.style.top = el.style.bottom = "";
+  if (!first) {
+    const gap = horizon(el) - horizon(old);
+    old.style.setProperty("--shift", gap + "px"); el.style.setProperty("--shift", -gap + "px");
+    el.classList.remove("past", "next"); el.classList.add(n > sceneAt ? "next" : "past");
+    box.offsetWidth;      // start from there, then move
+    box.classList.remove("still-start");
+  }
+  SCENES.forEach((s, i) => { s.classList.toggle("on", i === n); s.classList.toggle("past", i < n); s.classList.toggle("next", i > n); });
+  if (first) { box.offsetWidth; box.classList.remove("still-start"); }
+  else { document.body.classList.add("moved"); clearTimeout(movedId); movedId = setTimeout(() => document.body.classList.remove("moved"), 1700); }
+  sceneAt = n;
+}
+// Do any words reach down behind the button?
+const checkScroll = () => {
+  const last = $("#app .screen")?.lastElementChild, dock = $("#app .dock");
+  document.body.classList.toggle("scrolls", !!(last && dock) && last.getBoundingClientRect().bottom + window.scrollY > dock.getBoundingClientRect().top);
+};
+window.addEventListener("resize", checkScroll);
+document.addEventListener("toggle", checkScroll, true);      // opening "How to brew" makes the page longer
 
 function render() {
   applyTheme();
@@ -560,7 +618,7 @@ function render() {
     } else {
       html = `<div class="screen">${header({ t, back: true })}
         ${brewBlock(S.method)}
-        ${howto(S.method)}
+        <div class="onground">${timerBlock()}${howto(S.method)}</div>
       </div>${dock(`<button class="primary" data-action="back">Done</button>`)}`;
     }
   } else {
@@ -568,9 +626,9 @@ function render() {
     const back = view !== firstRitualView();
     switch (view) {
       case "opening":
-        html = `<div class="screen dawn">${header({ t })}<div class="arch">${dateLine(t)}
-          <div class="block"><p class="reading illum">${esc(t.quote.t)}</p>
-          <p class="cite"><b>${esc(t.quote.a || "")}</b>${t.quote.s ? ", " + esc(t.quote.s) : ""}</p>${keepBtn("quote", t.quote)}</div></div></div>
+        html = `<div class="screen dawn">${header({ t })}${dateLine(t)}
+          <div class="block"><p class="${readingClass(t.quote.t)}">${esc(t.quote.t)}</p>
+          <p class="cite"><b>${esc(t.quote.a || "")}</b>${t.quote.s ? ", " + esc(t.quote.s) : ""}</p>${keepBtn("quote", t.quote)}</div></div>
           ${dock(`<button class="primary" data-action="next">Begin</button>`)}`;
         break;
       case "method":
@@ -586,25 +644,29 @@ function render() {
         break;
       case "brew": {
         html = `<div class="screen">${header({ t, back })}${brewBlock(S.method)}
-          ${S.show.prayer ? `<hr class="rule">${prayerBlock(t)}` : ""}${howto(S.method)}</div>
+          <div class="onground">${timerBlock()}${S.show.prayer ? prayerBlock(t) : ""}${howto(S.method)}</div></div>
           ${dock(`<button class="primary" data-action="next">Continue</button>`)}`;
         break;
       }
       case "amen": {
         // End on the day's Scripture. If that's turned off, a blessing closes instead.
         const kind = S.show.verse ? "verse" : S.show.bene ? "bene" : null, x = t[kind];
-        const b = kind ? `<div class="block"><p class="reading illum">${esc(x.t)}</p>
-          <p class="cite"><b>${esc(x.ref)}</b></p>${keepBtn(kind, x)}</div><hr class="rule">` : "";
-        html = `<div class="screen dawn">${header({ t, back })}<div class="arch">${b}
-          <div class="versicle"><p class="v">Go in peace.</p></div></div></div>
+        const b = kind ? `<div class="block"><p class="${readingClass(x.t)}">${esc(x.t)}</p>
+          <p class="cite"><b>${esc(x.ref)}</b></p>${keepBtn(kind, x)}</div>` : "";
+        html = `<div class="screen dawn">${header({ t, back })}${b}
+          <div class="versicle"><p class="v">Go in peace.</p></div></div>
           ${dock(`<button class="secondary" data-action="restart">Start over</button><button class="primary" data-action="mode" data-v="quick">Quick mode</button>`)}`;
         break;
       }
     }
   }
+  const n = SCENES.findIndex(s => s.dataset.scene === sceneFor(view)), move = n !== sceneAt;
+  if (move) leaveScene();
   document.body.dataset.view = view;
   applyTheme();
   root.innerHTML = html;
+  if (move) enterScene(n);
+  checkScroll();
   const key = S.mode + ":" + view;
   if (key !== lastKey) { root.querySelector(".screen")?.classList.add("enter"); lastKey = key; }
   const chip = root.querySelector('.chips [aria-pressed="true"]');   // keep the chosen brewer in view
